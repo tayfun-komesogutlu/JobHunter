@@ -3,6 +3,7 @@ using JobHunter.Application.Services;
 using JobHunter.Infrastructure.AI;
 using JobHunter.Infrastructure.Collectors;
 using JobHunter.Infrastructure.Persistence;
+using JobHunter.Infrastructure.Services;
 using JobHunter.Web.Components;
 using MudBlazor.Services;
 
@@ -30,6 +31,9 @@ builder.Services.AddScoped<ISearchRunRepository>(_ => new SearchRunRepository(co
 // Register HttpClient for Collectors
 builder.Services.AddHttpClient<ArbeitnowCollector>();
 builder.Services.AddHttpClient<RemotiveCollector>();
+builder.Services.AddHttpClient<JobicyJobCollector>();
+builder.Services.AddHttpClient<RemoteOkJobCollector>();
+builder.Services.AddHttpClient<HimalayasJobCollector>();
 
 // Register AI Matcher & Options
 builder.Services.Configure<GeminiOptions>(options =>
@@ -37,10 +41,17 @@ builder.Services.Configure<GeminiOptions>(options =>
     options.ApiKey = Environment.GetEnvironmentVariable("GEMINI_API_KEY") ?? string.Empty;
 });
 builder.Services.AddHttpClient<IJobMatcher, GeminiJobMatcher>();
+builder.Services.AddHttpClient<ICvAnalyzerService, GeminiCvAnalyzerService>();
+
+// Register PDF Parser Service
+builder.Services.AddTransient<IPdfParserService, PdfParserService>();
 
 // Register Collectors
 builder.Services.AddScoped<IJobCollector, ArbeitnowCollector>();
 builder.Services.AddScoped<IJobCollector, RemotiveCollector>();
+builder.Services.AddScoped<IJobCollector, JobicyJobCollector>();
+builder.Services.AddScoped<IJobCollector, RemoteOkJobCollector>();
+builder.Services.AddScoped<IJobCollector, HimalayasJobCollector>();
 
 // Register Factory & Services
 builder.Services.AddScoped<IJobCollectorFactory, JobCollectorFactory>();

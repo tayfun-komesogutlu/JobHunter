@@ -75,7 +75,7 @@ public class JobRepository : IJobRepository
     public async Task<IEnumerable<Job>> GetAllAsync(CancellationToken ct = default)
     {
         using var db = CreateConnection();
-        var rows = await db.QueryAsync<JobDbModel>("SELECT * FROM Jobs ORDER BY CreatedAt DESC;");
+        var rows = await db.QueryAsync<JobDbModel>("SELECT * FROM Jobs ORDER BY MatchScore DESC, CreatedAt DESC;");
         return rows.Select(r => r.ToEntity());
     }
 

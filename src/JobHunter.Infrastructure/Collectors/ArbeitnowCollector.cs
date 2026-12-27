@@ -19,10 +19,18 @@ public class ArbeitnowCollector : IJobCollector
     }
 
     public JobSource Source => JobSource.Arbeitnow;
+    public string Name => "Arbeitnow";
 
     public bool CanHandle(SearchFilterDto filter)
     {
         return true;
+    }
+
+    public bool SupportsCountry(string country)
+    {
+        // Arbeitnow supports UK, Germany, Netherlands, Belgium, Ireland, Luxembourg, Worldwide (not Türkiye)
+        var supported = new[] { "United Kingdom", "Germany", "Netherlands", "Belgium", "Ireland", "Luxembourg", "Worldwide" };
+        return supported.Contains(country, StringComparer.OrdinalIgnoreCase);
     }
 
     public async Task<IReadOnlyList<RawJobDto>> CollectAsync(SearchFilterDto filter, CancellationToken ct)

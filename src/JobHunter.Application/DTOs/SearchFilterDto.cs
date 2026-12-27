@@ -10,4 +10,5 @@ public class SearchFilterDto
     public List<WorkModel> WorkModels { get; set; } = new();
     public int RequestedCount { get; set; } = 20;
     public string? ModelName { get; set; }
+    public bool OnlyDisabilityFriendly { get; set; }
 }

@@ -32,8 +32,13 @@ public class GeminiJobMatcher : IJobMatcher
 
         try
         {
+            var disabilityInstruction = filter.OnlyDisabilityFriendly 
+                ? "CRITICAL REQUIREMENT: This search specifically requires jobs that are disability-friendly or for disability quotas ('engelli kadrosu', 'disability friendly'). Check if the job posting explicitly mentions disability quotas or accessibility support. If it does not, give a very low score (0-20) and note that it is not disability-friendly."
+                : "";
+
             var prompt = $@"
 Analyze the match between the following CV and Job Posting.
+{disabilityInstruction}
 Return a JSON object with these fields:
 - score: An integer from 0 to 100 representing the match quality.
 - summary: A brief explanation of the match.

@@ -21,29 +21,47 @@
                 </MudSelect>
             </MudItem>
             <MudItem xs="12" md="3">
-                <MudTextField @bind-Value="_selectedLocation" Label="Location (e.g. Berlin, Remote)" Variant="Variant.Outlined" />
+                <MudSelect T="string" Label="Country / Location" @bind-Value="_selectedLocation" Variant="Variant.Outlined">
+                    <MudSelectItem Value="@("Worldwide")">Worldwide</MudSelectItem>
+                    <MudSelectItem Value="@("United Kingdom")">United Kingdom</MudSelectItem>
+                    <MudSelectItem Value="@("Ireland")">Ireland</MudSelectItem>
+                    <MudSelectItem Value="@("Netherlands")">Netherlands</MudSelectItem>
+                    <MudSelectItem Value="@("Germany")">Germany</MudSelectItem>
+                    <MudSelectItem Value="@("Belgium")">Belgium</MudSelectItem>
+                    <MudSelectItem Value="@("Luxembourg")">Luxembourg</MudSelectItem>
+                    <MudSelectItem Value="@("Türkiye")">Türkiye</MudSelectItem>
+                </MudSelect>
             </MudItem>
-            <MudItem xs="12" md="3">
+            <MudItem xs="12" md="2">
                 <MudSelect T="WorkModel" Label="Work Model" @bind-Value="_selectedWorkModel" Variant="Variant.Outlined">
                     <MudSelectItem Value="WorkModel.Remote">Remote</MudSelectItem>
                     <MudSelectItem Value="WorkModel.Hybrid">Hybrid</MudSelectItem>
+                    <MudSelectItem Value="WorkModel.OnSite">On-Site</MudSelectItem>
                     <MudSelectItem Value="WorkModel.B2BContract">B2B Contract</MudSelectItem>
                     <MudSelectItem Value="WorkModel.Relocation">Relocation</MudSelectItem>
                 </MudSelect>
             </MudItem>
-            <MudItem xs="12" md="3">
+            <MudItem xs="12" md="2">
                 <MudNumericField @bind-Value="_requestedCount" Label="Requested Count" Min="10" Max="50" Variant="Variant.Outlined" />
             </MudItem>
-            <MudItem xs="12" md="3">
+            <MudItem xs="12" md="2">
                 <MudSelect T="string" Label="Gemini Model" @bind-Value="_selectedModelName" Variant="Variant.Outlined">
-                    <MudSelectItem Value="@("gemini-2.5-flash")">gemini-2.5-flash</MudSelectItem>
-                    <MudSelectItem Value="@("gemini-2.5-flash-lite")">gemini-2.5-flash-lite</MudSelectItem>
+                    <MudSelectItem Value="@("gemini-3.5-flash-lite")">gemini-3.5-flash-lite</MudSelectItem>
+                    <MudSelectItem Value="@("gemini-3.8-flash")">gemini-3.8-flash</MudSelectItem>
+                    <MudSelectItem Value="@("gemini-3-flash-preview")">gemini-3-flash-preview</MudSelectItem>
                     <MudSelectItem Value="@("gemini-2.5-pro")">gemini-2.5-pro</MudSelectItem>
+                    <MudSelectItem Value="@("gemini-3.1-pro-preview")">gemini-3.1-pro-preview</MudSelectItem>
                 </MudSelect>
             </MudItem>
+            @if (_selectedLocation == "Türkiye")
+            {
+                <MudItem xs="12" md="12" Class="d-flex align-center">
+                    <MudCheckBox @bind-Value="_onlyDisabilityFriendly" Label="Sadece Engelli İlanları" Color="Color.Primary" />
+                </MudItem>
+            }
         </MudGrid>
     </MudCardContent>
-    <MudCardActions>
+    <MudCardActions Class="d-flex flex-wrap gap-2">
         <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" StartIcon="@Icons.Material.Filled.Search" OnClick="FetchNewJobs" Disabled="_isFetching" Class="ml-2 mb-2">
             @if (_isFetching)
             {
@@ -55,6 +73,19 @@
                 <MudText>Yeni İlanları Getir</MudText>
             }
         </MudButton>
+
+        <!-- Quick Search Shortcuts -->
+        <div class="d-flex flex-wrap gap-2 align-center ml-auto">
+            <MudText Typo="Typo.subtitle2" Class="mr-2 font-weight-bold">Hızlı Arama (Harici):</MudText>
+            <MudButton Variant="Variant.Outlined" Color="Color.Info" Size="Size.Small" Href="@GetLinkedInJobsUrl()" Target="_blank" StartIcon="@Icons.Material.Filled.OpenInNew">LinkedIn Jobs</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Info" Size="Size.Small" Href="@GetLinkedInPostsUrl()" Target="_blank" StartIcon="@Icons.Material.Filled.OpenInNew">LinkedIn Posts</MudButton>
+            @if (_selectedLocation == "Türkiye")
+            {
+                <MudButton Variant="Variant.Outlined" Color="Color.Secondary" Size="Size.Small" Href="@GetKariyerNetUrl()" Target="_blank" StartIcon="@Icons.Material.Filled.OpenInNew">Kariyer.net</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Secondary" Size="Size.Small" Href="@GetTechcareerUrl()" Target="_blank" StartIcon="@Icons.Material.Filled.OpenInNew">Techcareer.net</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Secondary" Size="Size.Small" Href="@GetIndeedTrUrl()" Target="_blank" StartIcon="@Icons.Material.Filled.OpenInNew">Indeed TR</MudButton>
+            }
+        </div>
     </MudCardActions>
 </MudCard>
 
@@ -71,12 +102,12 @@ else if (!_jobs.Any())
 }
 else
 {
-    <MudGrid>
+    <MudGrid Class="align-stretch">
         @foreach (var job in _jobs)
         {
-            <MudItem xs="12" md="6" lg="4" @key="job.Id">
-                <MudCard Elevation="2" Class="pa-3 d-flex flex-column justify-space-between h-100">
-                    <MudCardContent>
+            <MudItem xs="12" md="6" lg="4" @key="job.Id" Class="d-flex">
+                <MudCard Elevation="2" Class="pa-3 d-flex flex-column justify-space-between h-100 w-100">
+                    <MudCardContent Class="flex-grow-1">
                         <div class="d-flex justify-space-between align-start mb-2">
                             <MudText Typo="Typo.h6" Class="font-weight-bold">@job.Title</MudText>
                             <MudChip T="string" Color="@GetStatusColor(job.Status)" Size="Size.Small">@job.Status</MudChip>
@@ -86,9 +117,9 @@ else
                             <MudChip T="string" Variant="Variant.Outlined" Size="Size.Small" Class="mr-2">@job.WorkModel</MudChip>
                             <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">Match: @job.MatchScore%</MudChip>
                         </div>
-                        <MudText Typo="Typo.body2" Class="mb-2"><strong>Reason:</strong> @job.MatchReason</MudText>
+                        <MudText Typo="Typo.body2" Class="mb-2" title="@job.MatchReason" style="display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;"><strong>Reason:</strong> @job.MatchReason</MudText>
                     </MudCardContent>
-                    <MudCardActions class="d-flex justify-space-between">
+                    <MudCardActions Class="d-flex justify-space-between">
                         <MudButton Variant="Variant.Text" Color="Color.Primary" Href="@job.ExternalUrl" Target="_blank" StartIcon="@Icons.Material.Filled.OpenInNew">View Job</MudButton>
                         <div>
                             <MudButton Variant="Variant.Outlined" Color="Color.Success" Size="Size.Small" Class="mr-1" OnClick="() => UpdateStatus(job, JobStatus.Applied)">Apply</MudButton>
@@ -105,10 +136,11 @@ else
     private IEnumerable<Profile> _profiles = new List<Profile>();
     private List<Job> _jobs = new();
     private int _selectedProfileId;
-    private string _selectedLocation = string.Empty;
+    private string _selectedLocation = "Worldwide";
     private WorkModel _selectedWorkModel = WorkModel.Remote;
     private int _requestedCount = 20;
-    private string _selectedModelName = "gemini-2.5-flash";
+    private string _selectedModelName = "gemini-3.5-flash-lite";
+    private bool _onlyDisabilityFriendly;
     private bool _isFetching;
 
     protected override async Task OnInitializedAsync()
@@ -124,7 +156,77 @@ else
     private async Task LoadJobs()
     {
         var jobsEnum = await JobRepository.GetAllAsync();
-        _jobs = jobsEnum.ToList();
+        _jobs = jobsEnum.OrderByDescending(j => j.MatchScore).ToList();
+    }
+
+    private Profile? GetSelectedProfile()
+    {
+        return _profiles.FirstOrDefault(p => p.Id == _selectedProfileId);
+    }
+
+    private string GetKeywords()
+    {
+        var profile = GetSelectedProfile();
+        if (profile == null || string.IsNullOrWhiteSpace(profile.SearchTerms))
+        {
+            return ".NET Developer";
+        }
+        var parts = profile.SearchTerms.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries);
+        var topParts = parts.Take(2).Select(p => p.Trim());
+        var kw = string.Join(" ", topParts);
+        if (_selectedLocation == "Türkiye" && _onlyDisabilityFriendly)
+        {
+            kw += " engelli";
+        }
+        return kw;
+    }
+
+    private string GetLinkedInJobsUrl()
+    {
+        var kw = Uri.EscapeDataString(GetKeywords());
+        var loc = _selectedLocation == "Worldwide" ? "Worldwide" : Uri.EscapeDataString(_selectedLocation);
+        int wtCode = _selectedWorkModel switch
+        {
+            WorkModel.OnSite => 1,
+            WorkModel.Remote => 2,
+            WorkModel.Hybrid => 3,
+            _ => 2
+        };
+        if (_selectedLocation == "Worldwide")
+        {
+            return $"https://www.linkedin.com/jobs/search/?keywords={kw}&location=Worldwide&f_WT=2";
+        }
+        return $"https://www.linkedin.com/jobs/search/?keywords={kw}&location={loc}&f_WT={wtCode}";
+    }
+
+    private string GetLinkedInPostsUrl()
+    {
+        string query;
+        var kw = GetKeywords();
+        if (_selectedLocation == "Worldwide")
+        {
+            query = $"\"hiring\" \"{kw}\" \"contract\" OR \"B2B\"";
+        }
+        else
+        {
+            query = $"\"hiring\" \"{kw}\" \"{_selectedLocation}\"";
+        }
+        return $"https://www.linkedin.com/search/results/content/?keywords={Uri.EscapeDataString(query)}&sortBy=\"date_posted\"";
+    }
+
+    private string GetKariyerNetUrl()
+    {
+        return $"https://www.kariyer.net/is-ilanlari?kw={Uri.EscapeDataString(GetKeywords())}";
+    }
+
+    private string GetTechcareerUrl()
+    {
+        return $"https://www.techcareer.net/jobs?q={Uri.EscapeDataString(GetKeywords())}";
+    }
+
+    private string GetIndeedTrUrl()
+    {
+        return $"https://tr.indeed.com/jobs?q={Uri.EscapeDataString(GetKeywords())}";
     }
 
     private async Task FetchNewJobs()
@@ -138,7 +240,8 @@ else
                 SelectedLocation = _selectedLocation,
                 WorkModels = new List<WorkModel> { _selectedWorkModel },
                 RequestedCount = _requestedCount,
-                ModelName = _selectedModelName
+                ModelName = _selectedModelName,
+                OnlyDisabilityFriendly = _selectedLocation == "Türkiye" && _onlyDisabilityFriendly
             };
 
             var newCount = await JobDiscoveryService.DiscoverAndSaveJobsAsync(filter);

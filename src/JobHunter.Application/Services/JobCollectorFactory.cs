@@ -14,6 +14,6 @@ public class JobCollectorFactory : IJobCollectorFactory
 
     public IEnumerable<IJobCollector> GetCollectorsFor(SearchFilterDto filter)
     {
-        return _collectors.Where(c => c.CanHandle(filter));
+        return _collectors.Where(c => c.CanHandle(filter) && c.SupportsCountry(filter.SelectedLocation));
     }
 }

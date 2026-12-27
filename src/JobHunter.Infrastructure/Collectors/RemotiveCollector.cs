@@ -19,9 +19,16 @@ public class RemotiveCollector : IJobCollector
     }
 
     public JobSource Source => JobSource.Remotive;
+    public string Name => "Remotive";
 
     public bool CanHandle(SearchFilterDto filter)
     {
+        return true;
+    }
+
+    public bool SupportsCountry(string country)
+    {
+        // Remotive supports Worldwide, Türkiye and Europe/UK
         return true;
     }
 

@@ -36,14 +36,18 @@ public class ProfileRepository : IProfileRepository
     {
         using var db = CreateConnection();
         var sql = @"
-            INSERT INTO Profiles (Name, CvText, ExtractedKeywordsJson, CreatedAt)
-            VALUES (@Name, @CvText, @ExtractedKeywordsJson, @CreatedAt);
+            INSERT INTO Profiles (Name, CvText, RawCvText, SearchTerms, AiSummary, SkillsJson, ExtractedKeywordsJson, CreatedAt)
+            VALUES (@Name, @CvText, @RawCvText, @SearchTerms, @AiSummary, @SkillsJson, @ExtractedKeywordsJson, @CreatedAt);
             SELECT last_insert_rowid();
         ";
         var id = await db.ExecuteScalarAsync<int>(sql, new
         {
             profile.Name,
             profile.CvText,
+            profile.RawCvText,
+            profile.SearchTerms,
+            profile.AiSummary,
+            profile.SkillsJson,
             profile.ExtractedKeywordsJson,
             CreatedAt = profile.CreatedAt.ToString("O")
         });
@@ -51,11 +55,48 @@ public class ProfileRepository : IProfileRepository
         return id;
     }
 
+    public async Task UpdateAsync(Profile profile, CancellationToken ct = default)
+    {
+        using var db = CreateConnection();
+        var sql = @"
+            UPDATE Profiles 
+            SET Name = @Name, 
+                CvText = @CvText, 
+                RawCvText = @RawCvText, 
+                SearchTerms = @SearchTerms, 
+                AiSummary = @AiSummary, 
+                SkillsJson = @SkillsJson, 
+                ExtractedKeywordsJson = @ExtractedKeywordsJson
+            WHERE Id = @Id;
+        ";
+        await db.ExecuteAsync(sql, new
+        {
+            profile.Id,
+            profile.Name,
+            profile.CvText,
+            profile.RawCvText,
+            profile.SearchTerms,
+            profile.AiSummary,
+            profile.SkillsJson,
+            profile.ExtractedKeywordsJson
+        });
+    }
+
+    public async Task DeleteAsync(int id, CancellationToken ct = default)
+    {
+        using var db = CreateConnection();
+        await db.ExecuteAsync("DELETE FROM Profiles WHERE Id = @Id;", new { Id = id });
+    }
+
     private class ProfileDbModel
     {
         public int Id { get; set; }
         public string Name { get; set; } = string.Empty;
         public string CvText { get; set; } = string.Empty;
+        public string RawCvText { get; set; } = string.Empty;
+        public string SearchTerms { get; set; } = string.Empty;
+        public string AiSummary { get; set; } = string.Empty;
+        public string SkillsJson { get; set; } = "[]";
         public string? ExtractedKeywordsJson { get; set; }
         public string CreatedAt { get; set; } = string.Empty;
 
@@ -64,6 +105,10 @@ public class ProfileRepository : IProfileRepository
             Id = Id,
             Name = Name,
             CvText = CvText,
+            RawCvText = RawCvText ?? string.Empty,
+            SearchTerms = SearchTerms ?? string.Empty,
+            AiSummary = AiSummary ?? string.Empty,
+            SkillsJson = SkillsJson ?? "[]",
             ExtractedKeywordsJson = ExtractedKeywordsJson,
             CreatedAt = DateTime.TryParse(CreatedAt, out var dt) ? dt : DateTime.UtcNow
         };

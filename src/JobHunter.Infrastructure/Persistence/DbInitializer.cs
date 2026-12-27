@@ -23,10 +23,33 @@ public class DbInitializer
                 Id INTEGER PRIMARY KEY AUTOINCREMENT,
                 Name TEXT NOT NULL,
                 CvText TEXT NOT NULL,
+                RawCvText TEXT,
+                SearchTerms TEXT,
+                AiSummary TEXT,
+                SkillsJson TEXT,
                 ExtractedKeywordsJson TEXT,
                 CreatedAt TEXT NOT NULL
             );
         ");
+
+        // Ensure columns exist if table was created previously without them
+        var tableInfo = connection.QueryAsync<ColumnInfo>("PRAGMA table_info(Profiles);").Result.ToList();
+        if (!tableInfo.Any(c => c.Name.Equals("RawCvText", StringComparison.OrdinalIgnoreCase)))
+        {
+            connection.Execute("ALTER TABLE Profiles ADD COLUMN RawCvText TEXT;");
+        }
+        if (!tableInfo.Any(c => c.Name.Equals("SearchTerms", StringComparison.OrdinalIgnoreCase)))
+        {
+            connection.Execute("ALTER TABLE Profiles ADD COLUMN SearchTerms TEXT;");
+        }
+        if (!tableInfo.Any(c => c.Name.Equals("AiSummary", StringComparison.OrdinalIgnoreCase)))
+        {
+            connection.Execute("ALTER TABLE Profiles ADD COLUMN AiSummary TEXT;");
+        }
+        if (!tableInfo.Any(c => c.Name.Equals("SkillsJson", StringComparison.OrdinalIgnoreCase)))
+        {
+            connection.Execute("ALTER TABLE Profiles ADD COLUMN SkillsJson TEXT;");
+        }
 
         // Create Jobs table
         connection.Execute(@"
@@ -67,15 +90,24 @@ public class DbInitializer
         if (profileCount == 0)
         {
             connection.Execute(@"
-                INSERT INTO Profiles (Name, CvText, ExtractedKeywordsJson, CreatedAt)
-                VALUES (@Name, @CvText, @ExtractedKeywordsJson, @CreatedAt);
+                INSERT INTO Profiles (Name, CvText, RawCvText, SearchTerms, AiSummary, SkillsJson, ExtractedKeywordsJson, CreatedAt)
+                VALUES (@Name, @CvText, @RawCvText, @SearchTerms, @AiSummary, @SkillsJson, @ExtractedKeywordsJson, @CreatedAt);
             ", new
             {
                 Name = "Default Software Engineer",
                 CvText = "Senior Software Engineer with 6+ years of experience in .NET 8, C#, Blazor, Clean Architecture, SQL, SQLite, Dapper, REST APIs, Microservices, and Agile methodologies.",
+                RawCvText = "Senior Software Engineer with 6+ years of experience in .NET 8, C#, Blazor, Clean Architecture, SQL, SQLite, Dapper, REST APIs, Microservices, and Agile methodologies.",
+                SearchTerms = ".NET Developer, Senior Software Engineer, Backend Engineer",
+                AiSummary = "Senior Software Engineer with 6+ years of experience in backend development and .NET ecosystem.",
+                SkillsJson = "[\".NET 8\", \"C#\", \"Blazor\", \"Clean Architecture\", \"SQL\", \"SQLite\", \"Dapper\"]",
                 ExtractedKeywordsJson = "[\".NET 8\", \"C#\", \"Blazor\", \"Clean Architecture\", \"SQL\", \"SQLite\", \"Dapper\"]",
                 CreatedAt = DateTime.UtcNow.ToString("O")
             });
         }
+    }
+
+    private class ColumnInfo
+    {
+        public string Name { get; set; } = string.Empty;
     }
 }

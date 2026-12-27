@@ -1,0 +1,313 @@
+@page "/profiles"
+@inject IProfileRepository ProfileRepository
+@inject IPdfParserService PdfParserService
+@inject ICvAnalyzerService CvAnalyzerService
+@inject ISnackbar Snackbar
+@using JobHunter.Infrastructure.Services
+
+<PageTitle>JobHunter - Profiles & CV Management</PageTitle>
+
+<MudText Typo="Typo.h4" GutterBottom="true" Class="font-weight-bold mb-4">Profiles & CV Management</MudText>
+
+<!-- Profile / CV Upload & Edit Card -->
+<MudCard Elevation="3" Class="pa-4 mb-6">
+    <MudCardHeader>
+        <CardHeaderContent>
+            <MudText Typo="Typo.h6">@(_editingProfileId.HasValue ? "Edit Profile" : "Add New Profile & Upload CV (PDF)")</MudText>
+        </CardHeaderContent>
+    </MudCardHeader>
+    <MudCardContent>
+        <MudGrid>
+            <MudItem xs="12" md="4">
+                <MudTextField @bind-Value="_profileName" Label="Profile Name (e.g. UK - Senior .NET)" Variant="Variant.Outlined" Required="true" />
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudSelect T="string" Label="AI Model" @bind-Value="_selectedModelName" Variant="Variant.Outlined">
+                    <MudSelectItem Value="@("gemini-3.5-flash-lite")">gemini-3.5-flash-lite</MudSelectItem>
+                    <MudSelectItem Value="@("gemini-3.8-flash")">gemini-3.8-flash</MudSelectItem>
+                    <MudSelectItem Value="@("gemini-3-flash-preview")">gemini-3-flash-preview</MudSelectItem>
+                    <MudSelectItem Value="@("gemini-2.5-pro")">gemini-2.5-pro</MudSelectItem>
+                    <MudSelectItem Value="@("gemini-3.1-pro-preview")">gemini-3.1-pro-preview</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="4" Class="d-flex align-center">
+                <MudFileUpload T="IBrowserFile" Accept=".pdf" FilesChanged="UploadPdfFile">
+                    <ActivatorContent>
+                        <MudButton Variant="Variant.Filled" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.CloudUpload">
+                            Upload PDF CV (Max 10MB)
+                        </MudButton>
+                    </ActivatorContent>
+                </MudFileUpload>
+            </MudItem>
+        </MudGrid>
+
+        @if (_isAnalyzing)
+        {
+            <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-4" />
+            <MudText Typo="Typo.body2" Align="Align.Center">Analyzing CV with Gemini AI...</MudText>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(_rawCvText) || _editingProfileId.HasValue)
+        {
+            <MudDivider Class="my-4" />
+            <MudGrid>
+                <MudItem xs="12" md="6">
+                    <MudTextField @bind-Value="_aiSummary" Label="AI Summary" Variant="Variant.Outlined" Lines="3" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField @bind-Value="_searchTerms" Label="Search Terms (comma-separated)" Variant="Variant.Outlined" Lines="3" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="_cvText" Label="Processed CV Text / Description" Variant="Variant.Outlined" Lines="4" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudText Typo="Typo.subtitle2" Class="mb-2">Extracted Skills:</MudText>
+                    <div class="d-flex flex-wrap gap-1 mb-3">
+                        @foreach (var skill in _skills)
+                        {
+                            <MudChip T="string" Color="Color.Primary" Size="Size.Small" Variant="Variant.Outlined" OnClose="() => RemoveSkill(skill)">@skill</MudChip>
+                        }
+                    </div>
+                    <div class="d-flex gap-2 align-center">
+                        <MudTextField @bind-Value="_newSkill" Label="Add new skill" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" OnClick="AddSkill">Add</MudButton>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        }
+    </MudCardContent>
+    <MudCardActions Class="d-flex gap-2">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveProfile" Disabled="@(string.IsNullOrWhiteSpace(_profileName) || string.IsNullOrWhiteSpace(_rawCvText) || _isAnalyzing)" StartIcon="@Icons.Material.Filled.Save">
+            @(_editingProfileId.HasValue ? "Update Profile" : "Save Profile")
+        </MudButton>
+        @if (_editingProfileId.HasValue)
+        {
+            <MudButton Variant="Variant.Outlined" Color="Color.Default" OnClick="CancelEdit">Cancel</MudButton>
+        }
+    </MudCardActions>
+</MudCard>
+
+<!-- Existing Profiles List -->
+<MudText Typo="Typo.h5" GutterBottom="true" Class="font-weight-bold mb-3">Existing Profiles</MudText>
+
+@if (!_profiles.Any())
+{
+    <MudAlert Severity="Severity.Info">No profiles found. Upload a PDF CV above to create one.</MudAlert>
+}
+else
+{
+    <MudGrid>
+        @foreach (var profile in _profiles)
+        {
+            <MudItem xs="12" md="6" lg="4" @key="profile.Id">
+                <MudCard Elevation="2" Class="pa-3 d-flex flex-column justify-space-between h-100">
+                    <MudCardContent>
+                        <div class="d-flex justify-space-between align-start mb-2">
+                            <MudText Typo="Typo.h6" Class="font-weight-bold">@profile.Name</MudText>
+                            <MudChip T="string" Color="Color.Success" Size="Size.Small">ID: @profile.Id</MudChip>
+                        </div>
+                        <MudText Typo="Typo.body2" Class="mb-2"><strong>Summary:</strong> @profile.AiSummary</MudText>
+                        <MudText Typo="Typo.body2" Class="mb-2"><strong>Search Terms:</strong> @profile.SearchTerms</MudText>
+                        <div class="d-flex flex-wrap gap-1 mt-2">
+                            @if (!string.IsNullOrEmpty(profile.SkillsJson))
+                            {
+                                try
+                                {
+                                    var skills = System.Text.Json.JsonSerializer.Deserialize<List<string>>(profile.SkillsJson) ?? new();
+                                    foreach (var skill in skills)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@skill</MudChip>
+                                    }
+                                }
+                                catch { }
+                            }
+                        </div>
+                    </MudCardContent>
+                    <MudCardActions Class="d-flex justify-flex-end gap-2">
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.Edit" OnClick="() => EditProfile(profile)">Edit</MudButton>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Error" Size="Size.Small" StartIcon="@Icons.Material.Filled.Delete" OnClick="() => DeleteProfile(profile.Id)">Delete</MudButton>
+                    </MudCardActions>
+                </MudCard>
+            </MudItem>
+        }
+    </MudGrid>
+}
+
+@code {
+    private IEnumerable<Profile> _profiles = new List<Profile>();
+    private int? _editingProfileId = null;
+    private string _profileName = string.Empty;
+    private string _selectedModelName = "gemini-3.5-flash-lite";
+    private string _rawCvText = string.Empty;
+    private string _cvText = string.Empty;
+    private string _aiSummary = string.Empty;
+    private string _searchTerms = string.Empty;
+    private List<string> _skills = new();
+    private string _newSkill = string.Empty;
+    private bool _isAnalyzing;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadProfiles();
+    }
+
+    private async Task LoadProfiles()
+    {
+        _profiles = await ProfileRepository.GetAllAsync();
+    }
+
+    private async Task UploadPdfFile(IBrowserFile file)
+    {
+        if (file == null) return;
+
+        if (file.Size > 10 * 1024 * 1024)
+        {
+            Snackbar.Add("File size exceeds 10MB limit.", Severity.Warning);
+            return;
+        }
+
+        _isAnalyzing = true;
+        try
+        {
+            using var stream = file.OpenReadStream(10 * 1024 * 1024);
+            _rawCvText = await PdfParserService.ParseAsync(stream);
+            _cvText = _rawCvText;
+
+            if (string.IsNullOrWhiteSpace(_profileName))
+            {
+                _profileName = Path.GetFileNameWithoutExtension(file.Name);
+            }
+
+            var analysis = await CvAnalyzerService.AnalyzeCvAsync(_rawCvText, _selectedModelName);
+            _aiSummary = analysis.AiSummary;
+            _searchTerms = analysis.SearchTerms;
+            _skills = analysis.Skills;
+
+            Snackbar.Add("PDF parsed and analyzed successfully with Gemini AI!", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error parsing/analyzing PDF: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isAnalyzing = false;
+        }
+    }
+
+    private void RemoveSkill(string skill)
+    {
+        _skills.Remove(skill);
+    }
+
+    private void AddSkill()
+    {
+        if (!string.IsNullOrWhiteSpace(_newSkill) && !_skills.Contains(_newSkill.Trim()))
+        {
+            _skills.Add(_newSkill.Trim());
+            _newSkill = string.Empty;
+        }
+    }
+
+    private void EditProfile(Profile profile)
+    {
+        _editingProfileId = profile.Id;
+        _profileName = profile.Name;
+        _rawCvText = profile.RawCvText;
+        _cvText = profile.CvText;
+        _aiSummary = profile.AiSummary;
+        _searchTerms = profile.SearchTerms;
+        try
+        {
+            _skills = System.Text.Json.JsonSerializer.Deserialize<List<string>>(profile.SkillsJson) ?? new();
+        }
+        catch
+        {
+            _skills = new();
+        }
+    }
+
+    private void CancelEdit()
+    {
+        _editingProfileId = null;
+        ResetForm();
+    }
+
+    private async Task DeleteProfile(int id)
+    {
+        try
+        {
+            await ProfileRepository.DeleteAsync(id);
+            Snackbar.Add("Profile deleted successfully!", Severity.Success);
+            if (_editingProfileId == id)
+            {
+                CancelEdit();
+            }
+            await LoadProfiles();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error deleting profile: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task SaveProfile()
+    {
+        try
+        {
+            if (_editingProfileId.HasValue)
+            {
+                var profile = await ProfileRepository.GetByIdAsync(_editingProfileId.Value);
+                if (profile != null)
+                {
+                    profile.Name = _profileName;
+                    profile.CvText = _cvText;
+                    profile.RawCvText = _rawCvText;
+                    profile.SearchTerms = _searchTerms;
+                    profile.AiSummary = _aiSummary;
+                    profile.SkillsJson = System.Text.Json.JsonSerializer.Serialize(_skills);
+                    profile.ExtractedKeywordsJson = System.Text.Json.JsonSerializer.Serialize(_skills);
+
+                    await ProfileRepository.UpdateAsync(profile);
+                    Snackbar.Add("Profile updated successfully!", Severity.Success);
+                }
+                _editingProfileId = null;
+            }
+            else
+            {
+                var profile = new Profile
+                {
+                    Name = _profileName,
+                    CvText = _cvText,
+                    RawCvText = _rawCvText,
+                    SearchTerms = _searchTerms,
+                    AiSummary = _aiSummary,
+                    SkillsJson = System.Text.Json.JsonSerializer.Serialize(_skills),
+                    ExtractedKeywordsJson = System.Text.Json.JsonSerializer.Serialize(_skills),
+                    CreatedAt = DateTime.UtcNow
+                };
+
+                await ProfileRepository.AddAsync(profile);
+                Snackbar.Add("Profile saved successfully!", Severity.Success);
+            }
+
+            ResetForm();
+            await LoadProfiles();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error saving profile: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private void ResetForm()
+    {
+        _profileName = string.Empty;
+        _rawCvText = string.Empty;
+        _cvText = string.Empty;
+        _aiSummary = string.Empty;
+        _searchTerms = string.Empty;
+        _skills = new();
+        _newSkill = string.Empty;
+    }
+}
