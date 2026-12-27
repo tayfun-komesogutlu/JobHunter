@@ -1,0 +1,163 @@
+@page "/"
+@inject IProfileRepository ProfileRepository
+@inject IJobRepository JobRepository
+@inject JobDiscoveryService JobDiscoveryService
+@inject ISnackbar Snackbar
+
+<PageTitle>JobHunter - Dashboard</PageTitle>
+
+<MudText Typo="Typo.h4" GutterBottom="true" Class="font-weight-bold mb-4">Job Discovery & Dashboard</MudText>
+
+<!-- Search & Filter Card -->
+<MudCard Elevation="3" Class="pa-4 mb-6">
+    <MudCardContent>
+        <MudGrid>
+            <MudItem xs="12" md="3">
+                <MudSelect T="int" Label="Profile" @bind-Value="_selectedProfileId" Variant="Variant.Outlined" AnchorOrigin="Origin.BottomCenter">
+                    @foreach (var profile in _profiles)
+                    {
+                        <MudSelectItem Value="@profile.Id">@profile.Name</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudTextField @bind-Value="_selectedLocation" Label="Location (e.g. Berlin, Remote)" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudSelect T="WorkModel" Label="Work Model" @bind-Value="_selectedWorkModel" Variant="Variant.Outlined">
+                    <MudSelectItem Value="WorkModel.Remote">Remote</MudSelectItem>
+                    <MudSelectItem Value="WorkModel.Hybrid">Hybrid</MudSelectItem>
+                    <MudSelectItem Value="WorkModel.B2BContract">B2B Contract</MudSelectItem>
+                    <MudSelectItem Value="WorkModel.Relocation">Relocation</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudNumericField @bind-Value="_requestedCount" Label="Requested Count" Min="10" Max="50" Variant="Variant.Outlined" />
+            </MudItem>
+        </MudGrid>
+    </MudCardContent>
+    <MudCardActions>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" StartIcon="@Icons.Material.Filled.Search" OnClick="FetchNewJobs" Disabled="_isFetching" Class="ml-2 mb-2">
+            @if (_isFetching)
+            {
+                <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true" />
+                <MudText Class="ms-2">Fetching Jobs...</MudText>
+            }
+            else
+            {
+                <MudText>Yeni İlanları Getir</MudText>
+            }
+        </MudButton>
+    </MudCardActions>
+</MudCard>
+
+<!-- Jobs List Section -->
+<MudText Typo="Typo.h5" GutterBottom="true" Class="font-weight-bold mb-3">Discovered Jobs</MudText>
+
+@if (_jobs == null)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-7" />
+}
+else if (!_jobs.Any())
+{
+    <MudAlert Severity="Severity.Info">No jobs found yet. Click "Yeni İlanları Getir" to fetch jobs.</MudAlert>
+}
+else
+{
+    <MudGrid>
+        @foreach (var job in _jobs)
+        {
+            <MudItem xs="12" md="6" lg="4" @key="job.Id">
+                <MudCard Elevation="2" Class="pa-3 d-flex flex-column justify-space-between h-100">
+                    <MudCardContent>
+                        <div class="d-flex justify-space-between align-start mb-2">
+                            <MudText Typo="Typo.h6" Class="font-weight-bold">@job.Title</MudText>
+                            <MudChip T="string" Color="@GetStatusColor(job.Status)" Size="Size.Small">@job.Status</MudChip>
+                        </div>
+                        <MudText Typo="Typo.subtitle1" Color="Color.Secondary" Class="mb-1">@job.Company - @job.Location</MudText>
+                        <div class="d-flex align-center mb-3">
+                            <MudChip T="string" Variant="Variant.Outlined" Size="Size.Small" Class="mr-2">@job.WorkModel</MudChip>
+                            <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">Match: @job.MatchScore%</MudChip>
+                        </div>
+                        <MudText Typo="Typo.body2" Class="mb-2"><strong>Reason:</strong> @job.MatchReason</MudText>
+                    </MudCardContent>
+                    <MudCardActions class="d-flex justify-space-between">
+                        <MudButton Variant="Variant.Text" Color="Color.Primary" Href="@job.ExternalUrl" Target="_blank" StartIcon="@Icons.Material.Filled.OpenInNew">View Job</MudButton>
+                        <div>
+                            <MudButton Variant="Variant.Outlined" Color="Color.Success" Size="Size.Small" Class="mr-1" OnClick="() => UpdateStatus(job, JobStatus.Applied)">Apply</MudButton>
+                            <MudButton Variant="Variant.Outlined" Color="Color.Error" Size="Size.Small" OnClick="() => UpdateStatus(job, JobStatus.Skipped)">Skip</MudButton>
+                        </div>
+                    </MudCardActions>
+                </MudCard>
+            </MudItem>
+        }
+    </MudGrid>
+}
+
+@code {
+    private IEnumerable<Profile> _profiles = new List<Profile>();
+    private List<Job> _jobs = new();
+    private int _selectedProfileId;
+    private string _selectedLocation = string.Empty;
+    private WorkModel _selectedWorkModel = WorkModel.Remote;
+    private int _requestedCount = 20;
+    private bool _isFetching;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _profiles = await ProfileRepository.GetAllAsync();
+        if (_profiles.Any())
+        {
+            _selectedProfileId = _profiles.First().Id;
+        }
+        await LoadJobs();
+    }
+
+    private async Task LoadJobs()
+    {
+        var jobsEnum = await JobRepository.GetAllAsync();
+        _jobs = jobsEnum.ToList();
+    }
+
+    private async Task FetchNewJobs()
+    {
+        _isFetching = true;
+        try
+        {
+            var filter = new SearchFilterDto
+            {
+                ProfileId = _selectedProfileId,
+                SelectedLocation = _selectedLocation,
+                WorkModels = new List<WorkModel> { _selectedWorkModel },
+                RequestedCount = _requestedCount
+            };
+
+            var newCount = await JobDiscoveryService.DiscoverAndSaveJobsAsync(filter);
+            Snackbar.Add($"Successfully fetched {newCount} new jobs!", Severity.Success);
+            await LoadJobs();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error fetching jobs: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isFetching = false;
+        }
+    }
+
+    private async Task UpdateStatus(Job job, JobStatus status)
+    {
+        await JobRepository.UpdateStatusAsync(job.Id, status);
+        job.Status = status;
+        Snackbar.Add($"Job status updated to {status}", Severity.Success);
+    }
+
+    private Color GetStatusColor(JobStatus status) => status switch
+    {
+        JobStatus.New => Color.Primary,
+        JobStatus.Applied => Color.Success,
+        JobStatus.Skipped => Color.Default,
+        _ => Color.Default
+    };
+}

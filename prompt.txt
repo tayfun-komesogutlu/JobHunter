@@ -1,0 +1,42 @@
+.NET 8 kullanarak "JobHunter" adında SOLID prensiplerine uygun, modüler ve Clean Architecture yapısına sahip bir solution (JobHunter.sln) oluştur.
+
+Teknoloji ve Standartlar:
+- Arayüz: Blazor Web App (InteractiveServer) + MudBlazor
+- Veritabanı: SQLite (Microsoft.Data.Sqlite) + Dapper
+- Testler: xUnit + Moq + FluentAssertions
+- Desenler: Strategy + Factory (IJobCollector, IJobCollectorFactory), Repository Pattern, Options Pattern, Dependency Injection, CancellationToken
+- Güvenlik: API key'ler koda gömülmeyecek; appsettings.json ve Environment Variable (GEMINI_API_KEY) üzerinden okunacak.
+
+Katmanlar:
+1. src/JobHunter.Domain (Class Library):
+   - Enums: JobStatus (New, Applied, Skipped), WorkModel (Remote, B2BContract, Relocation, Hybrid), JobSource (Arbeitnow, Remotive, SerpApi, LinkedIn)
+   - Entities: Profile (Id, Name, CvText, ExtractedKeywordsJson, CreatedAt), Job (Id, Source, ExternalUrl, ContentHash, Title, Company, Location, WorkModel, ContactInfo, MatchScore, MatchReason, Status, CreatedAt, UpdatedAt), SearchRun (Id, ProfileId, SelectedLocation, WorkModelsJson, RequestedCount, NewJobsFound, RunAt)
+   - ValueObjects: ContentHash (Company + Title normalize edip SHA256 üreten yardımcı yapı)
+
+2. src/JobHunter.Application (Class Library):
+   - DTOs: SearchFilterDto, RawJobDto, MatchResultDto
+   - Interfaces:
+     - IJobCollector (JobSource Source, bool CanHandle(SearchFilterDto filter), Task<IReadOnlyList<RawJobDto>> CollectAsync(SearchFilterDto filter, CancellationToken ct))
+     - IJobCollectorFactory (IEnumerable<IJobCollector> GetCollectorsFor(SearchFilterDto filter))
+     - IJobMatcher (Task<MatchResultDto> MatchAsync(string cvText, RawJobDto job, SearchFilterDto filter, CancellationToken ct))
+     - IJobRepository, IProfileRepository, ISearchRunRepository
+   - Services:
+     - JobCollectorFactory (IEnumerable<IJobCollector> üzerinden CanHandle filtrelemesi yapar)
+     - JobDiscoveryService (Factory'den collector'ları alır, ILogger ile hataları yakalar/loglar, DB'de ExternalUrl ve ContentHash ile duplicate kontrolü yapar, sadece yeni ilanları IJobMatcher'a gönderip kaydeder)
+
+3. src/JobHunter.Infrastructure (Class Library):
+   - Persistence: DbInitializer (Profiles, Jobs [ExternalUrl UNIQUE, ContentHash UNIQUE] ve SearchRuns tablolarını otomatik oluşturur), Dapper tabanlı JobRepository, ProfileRepository, SearchRunRepository.
+   - AI: GeminiOptions ve şimdilik arayüzü karşılayan temiz bir GeminiJobMatcher iskeleti (IJobMatcher implemente eden).
+   - Collectors: Şimdilik örnek bir ArbeitnowCollector sınıfı (IJobCollector implemente eden, IHttpClientFactory kullanan).
+
+4. src/JobHunter.Web (Blazor Web App - InteractiveServer):
+   - MudBlazor paketini ekle ve yapılandır.
+   - Program.cs içinde tüm katmanların DI kayıtlarını yap ve başlangıçta DbInitializer'ı çalıştır.
+   - Dashboard.razor: Üstte CV profili seçimi, lokasyon seçimi, work model seçimi, adet (10-50) ve "Yeni İlanları Getir" butonu; altta ilan kartları ve Applied / Skip butonları olsun.
+
+5. tests/JobHunter.UnitTests (xUnit):
+   - ContentHashTests: Büyük/küçük harf ve fazla boşluk farklarının aynı hash'i ürettiğini test et.
+   - JobCollectorFactoryTests: CanHandle filtrelemesine göre doğru collector'ların döndüğünü test et.
+   - JobDiscoveryServiceTests: Duplicate ilanların IJobMatcher.MatchAsync çağrılmadan elendiğini (Times.Never) ve bir collector exception fırlatsa bile diğer collector'ın ilanlarının kaydedildiğini test et.
+
+Sadece gerekli dosyaları oluştur, tüm sınıflarda temiz C# ve SOLID prensiplerini koru. Bitince `dotnet build` ve `dotnet test` çalıştırıp her şeyin hatasız geçtiğini doğrula.
