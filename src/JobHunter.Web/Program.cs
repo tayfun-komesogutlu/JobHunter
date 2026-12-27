@@ -27,15 +27,20 @@ builder.Services.AddScoped<IJobRepository>(_ => new JobRepository(connectionStri
 builder.Services.AddScoped<IProfileRepository>(_ => new ProfileRepository(connectionString));
 builder.Services.AddScoped<ISearchRunRepository>(_ => new SearchRunRepository(connectionString));
 
-// Register HttpClient
-builder.Services.AddHttpClient();
+// Register HttpClient for Collectors
+builder.Services.AddHttpClient<ArbeitnowCollector>();
+builder.Services.AddHttpClient<RemotiveCollector>();
 
 // Register AI Matcher & Options
-builder.Services.Configure<GeminiOptions>(builder.Configuration.GetSection(GeminiOptions.SectionName));
-builder.Services.AddScoped<IJobMatcher, GeminiJobMatcher>();
+builder.Services.Configure<GeminiOptions>(options =>
+{
+    options.ApiKey = Environment.GetEnvironmentVariable("GEMINI_API_KEY") ?? string.Empty;
+});
+builder.Services.AddHttpClient<IJobMatcher, GeminiJobMatcher>();
 
 // Register Collectors
 builder.Services.AddScoped<IJobCollector, ArbeitnowCollector>();
+builder.Services.AddScoped<IJobCollector, RemotiveCollector>();
 
 // Register Factory & Services
 builder.Services.AddScoped<IJobCollectorFactory, JobCollectorFactory>();

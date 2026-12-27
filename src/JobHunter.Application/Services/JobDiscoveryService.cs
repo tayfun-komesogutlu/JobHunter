@@ -93,7 +93,7 @@ public class JobDiscoveryService
                 catch (Exception ex)
                 {
                     _logger.LogError(ex, "Error matching job title '{Title}' at '{Company}'", rawJob.Title, rawJob.Company);
-                    matchResult = new MatchResultDto { MatchScore = 0, MatchReason = "Matching failed due to error." };
+                    matchResult = new MatchResultDto { Score = 0, Summary = "Matching failed due to error." };
                 }
 
                 var job = new Job
@@ -106,8 +106,8 @@ public class JobDiscoveryService
                     Location = rawJob.Location,
                     WorkModel = rawJob.WorkModel,
                     ContactInfo = rawJob.ContactInfo,
-                    MatchScore = matchResult.MatchScore,
-                    MatchReason = matchResult.MatchReason,
+                    MatchScore = matchResult.Score,
+                    MatchReason = matchResult.Summary,
                     Status = JobStatus.New,
                     CreatedAt = DateTime.UtcNow,
                     UpdatedAt = DateTime.UtcNow

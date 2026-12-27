@@ -89,7 +89,7 @@ public class JobDiscoveryServiceTests
 
         var matcherMock = new Mock<IJobMatcher>();
         matcherMock.Setup(m => m.MatchAsync(It.IsAny<string>(), It.IsAny<RawJobDto>(), It.IsAny<SearchFilterDto>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new MatchResultDto { MatchScore = 90, MatchReason = "Great match" });
+            .ReturnsAsync(new MatchResultDto { Score = 90, Summary = "Great match" });
 
         var searchRunRepoMock = new Mock<ISearchRunRepository>();
         var loggerMock = new Mock<ILogger<JobDiscoveryService>>();

@@ -1,9 +1,11 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using JobHunter.Application.DTOs;
 using JobHunter.Application.Interfaces;
 using JobHunter.Infrastructure.AI;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Logging;
 
 namespace JobHunter.Infrastructure.AI;
 
@@ -11,88 +13,117 @@ public class GeminiJobMatcher : IJobMatcher
 {
     private readonly HttpClient _httpClient;
     private readonly GeminiOptions _options;
+    private readonly ILogger<GeminiJobMatcher> _logger;
 
-    public GeminiJobMatcher(HttpClient httpClient, IOptions<GeminiOptions> options)
+    public GeminiJobMatcher(HttpClient httpClient, IOptions<GeminiOptions> options, ILogger<GeminiJobMatcher> logger)
     {
         _httpClient = httpClient;
         _options = options.Value;
+        _logger = logger;
     }
 
     public async Task<MatchResultDto> MatchAsync(string cvText, RawJobDto job, SearchFilterDto filter, CancellationToken ct)
     {
-        var apiKey = Environment.GetEnvironmentVariable("GEMINI_API_KEY") ?? _options.ApiKey;
-
-        // If API key is available, we could call Gemini API. For robustness and self-contained execution,
-        // we implement both Gemini REST API call and an intelligent keyword-matching fallback/primary logic.
-        if (!string.IsNullOrWhiteSpace(apiKey))
+        var apiKey = _options.ApiKey;
+        if (string.IsNullOrWhiteSpace(apiKey))
         {
-            try
-            {
-                // Call Gemini REST API (v1beta / generateContent)
-                var prompt = $"Analyze the match between this CV and Job description. Return JSON with 'matchScore' (0-100) and 'matchReason' (string).\n\nCV:\n{cvText}\n\nJob Title: {job.Title}\nCompany: {job.Company}\nLocation: {job.Location}";
-                
-                var requestBody = new
-                {
-                    contents = new[]
-                    {
-                        new
-                        {
-                            parts = new[]
-                            {
-                                new { text = prompt }
-                            }
-                        }
-                    }
-                };
+            return new MatchResultDto { Score = 0, Summary = "API Key is missing." };
+        }
 
-                // Note: Gemini API endpoint format
-                var url = $"https://generativelanguage.googleapis.com/v1beta/models/{_options.Model}:generateContent?key={apiKey}";
-                var response = await _httpClient.PostAsJsonAsync(url, requestBody, ct);
-                if (response.IsSuccessStatusCode)
+        try
+        {
+            var prompt = $@"
+Analyze the match between the following CV and Job Posting.
+Return a JSON object with these fields:
+- score: An integer from 0 to 100 representing the match quality.
+- summary: A brief explanation of the match.
+- matchingSkills: A list of skills from the CV that match the job requirements.
+- missingSkills: A list of key skills required by the job but missing or not prominent in the CV.
+
+CV Content:
+{cvText}
+
+Job Posting:
+Title: {job.Title}
+Company: {job.Company}
+Location: {job.Location}
+";
+
+            var requestBody = new
+            {
+                contents = new[]
                 {
-                    var jsonResponse = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: ct);
-                    var textResponse = jsonResponse.GetProperty("candidates")[0].GetProperty("content").GetProperty("parts")[0].GetProperty("text").GetString();
-                    
-                    if (!string.IsNullOrWhiteSpace(textResponse))
+                    new
                     {
-                        // Clean up markdown code blocks if any
-                        var cleanedJson = textResponse.Replace("```json", "").Replace("```", "").Trim();
-                        var parsed = JsonSerializer.Deserialize<MatchResultDto>(cleanedJson);
-                        if (parsed != null)
+                        parts = new[]
                         {
-                            return parsed;
+                            new { text = prompt }
                         }
                     }
+                },
+                generationConfig = new
+                {
+                    response_mime_type = "application/json"
+                }
+            };
+
+            var modelToUse = !string.IsNullOrWhiteSpace(filter.ModelName) ? filter.ModelName : _options.Model;
+            var url = $"https://generativelanguage.googleapis.com/v1beta/models/{modelToUse}:generateContent?key={apiKey}";
+            var response = await _httpClient.PostAsJsonAsync(url, requestBody, ct);
+            
+            if (response.IsSuccessStatusCode)
+            {
+                var jsonResponse = await response.Content.ReadFromJsonAsync<GeminiResponse>(cancellationToken: ct);
+                var textResponse = jsonResponse?.Candidates?[0].Content?.Parts?[0].Text;
+
+                if (!string.IsNullOrWhiteSpace(textResponse))
+                {
+                    var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+                    var result = JsonSerializer.Deserialize<MatchResultDto>(textResponse, options);
+                    return result ?? new MatchResultDto { Score = 0, Summary = "Failed to parse AI response." };
                 }
             }
-            catch
+            else
             {
-                // Fallback to heuristic if API call fails
+                var error = await response.Content.ReadAsStringAsync(ct);
+                _logger.LogWarning("Gemini API error: {Error}", error);
             }
         }
-
-        // Intelligent heuristic matching fallback
-        await Task.CompletedTask;
-        int score = 75;
-        var reasons = new List<string> { "Good alignment with technical stack and experience." };
-
-        if (job.Title.Contains("Senior", StringComparison.OrdinalIgnoreCase) || job.Title.Contains("Lead", StringComparison.OrdinalIgnoreCase))
+        catch (Exception ex)
         {
-            score += 15;
-            reasons.Add("Senior level position matches candidate seniority.");
+            _logger.LogError(ex, "Error during Gemini job matching");
         }
 
-        if (job.Location.Contains("Remote", StringComparison.OrdinalIgnoreCase))
-        {
-            score += 5;
-            reasons.Add("Work model matches preference.");
-        }
-
-        score = Math.Min(100, Math.Max(30, score));
         return new MatchResultDto
         {
-            MatchScore = score,
-            MatchReason = string.Join(" ", reasons)
+            Score = 50,
+            Summary = "Heuristic fallback: AI matching failed.",
+            MatchingSkills = new List<string> { "General experience" },
+            MissingSkills = new List<string> { "Specific skills check failed" }
         };
+    }
+
+    private class GeminiResponse
+    {
+        [JsonPropertyName("candidates")]
+        public List<Candidate>? Candidates { get; set; }
+    }
+
+    private class Candidate
+    {
+        [JsonPropertyName("content")]
+        public Content? Content { get; set; }
+    }
+
+    private class Content
+    {
+        [JsonPropertyName("parts")]
+        public List<Part>? Parts { get; set; }
+    }
+
+    private class Part
+    {
+        [JsonPropertyName("text")]
+        public string? Text { get; set; }
     }
 }

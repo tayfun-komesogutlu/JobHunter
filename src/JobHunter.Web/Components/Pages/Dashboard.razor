@@ -34,6 +34,13 @@
             <MudItem xs="12" md="3">
                 <MudNumericField @bind-Value="_requestedCount" Label="Requested Count" Min="10" Max="50" Variant="Variant.Outlined" />
             </MudItem>
+            <MudItem xs="12" md="3">
+                <MudSelect T="string" Label="Gemini Model" @bind-Value="_selectedModelName" Variant="Variant.Outlined">
+                    <MudSelectItem Value="@("gemini-2.5-flash")">gemini-2.5-flash</MudSelectItem>
+                    <MudSelectItem Value="@("gemini-2.5-flash-lite")">gemini-2.5-flash-lite</MudSelectItem>
+                    <MudSelectItem Value="@("gemini-2.5-pro")">gemini-2.5-pro</MudSelectItem>
+                </MudSelect>
+            </MudItem>
         </MudGrid>
     </MudCardContent>
     <MudCardActions>
@@ -101,6 +108,7 @@ else
     private string _selectedLocation = string.Empty;
     private WorkModel _selectedWorkModel = WorkModel.Remote;
     private int _requestedCount = 20;
+    private string _selectedModelName = "gemini-2.5-flash";
     private bool _isFetching;
 
     protected override async Task OnInitializedAsync()
@@ -129,7 +137,8 @@ else
                 ProfileId = _selectedProfileId,
                 SelectedLocation = _selectedLocation,
                 WorkModels = new List<WorkModel> { _selectedWorkModel },
-                RequestedCount = _requestedCount
+                RequestedCount = _requestedCount,
+                ModelName = _selectedModelName
             };
 
             var newCount = await JobDiscoveryService.DiscoverAndSaveJobsAsync(filter);

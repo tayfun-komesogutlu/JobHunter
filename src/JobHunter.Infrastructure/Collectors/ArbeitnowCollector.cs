@@ -3,29 +3,31 @@ using System.Text.Json;
 using JobHunter.Application.DTOs;
 using JobHunter.Application.Interfaces;
 using JobHunter.Domain.Enums;
+using Microsoft.Extensions.Logging;
 
 namespace JobHunter.Infrastructure.Collectors;
 
 public class ArbeitnowCollector : IJobCollector
 {
     private readonly IHttpClientFactory _httpClientFactory;
+    private readonly ILogger<ArbeitnowCollector> _logger;
 
-    public ArbeitnowCollector(IHttpClientFactory httpClientFactory)
+    public ArbeitnowCollector(IHttpClientFactory httpClientFactory, ILogger<ArbeitnowCollector> logger)
     {
         _httpClientFactory = httpClientFactory;
+        _logger = logger;
     }
 
     public JobSource Source => JobSource.Arbeitnow;
 
     public bool CanHandle(SearchFilterDto filter)
     {
-        // Arbeitnow provides remote/tech jobs, can handle general queries or when Arbeitnow source is preferred
         return true;
     }
 
     public async Task<IReadOnlyList<RawJobDto>> CollectAsync(SearchFilterDto filter, CancellationToken ct)
     {
-        var client = _httpClientFactory.CreateClient();
+        var client = _httpClientFactory.CreateClient("Arbeitnow");
         var url = "https://www.arbeitnow.com/api/job-board-api";
 
         try
@@ -33,6 +35,7 @@ public class ArbeitnowCollector : IJobCollector
             var response = await client.GetAsync(url, ct);
             if (!response.IsSuccessStatusCode)
             {
+                _logger.LogWarning("Arbeitnow API returned status {StatusCode}", response.StatusCode);
                 return Array.Empty<RawJobDto>();
             }
 
@@ -45,11 +48,21 @@ public class ArbeitnowCollector : IJobCollector
             var results = new List<RawJobDto>();
             foreach (var item in apiResponse.Data)
             {
+                // Local keyword filtering
+                if (!string.IsNullOrWhiteSpace(filter.Keyword))
+                {
+                    bool match = (item.Title?.Contains(filter.Keyword, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                                 (item.Description?.Contains(filter.Keyword, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                                 (item.Company_Name?.Contains(filter.Keyword, StringComparison.OrdinalIgnoreCase) ?? false);
+                    
+                    if (!match) continue;
+                }
+
                 var workModel = item.Remote ? WorkModel.Remote : WorkModel.Hybrid;
                 
                 // Filter by location if specified
                 if (!string.IsNullOrWhiteSpace(filter.SelectedLocation) &&
-                    !item.Location.Contains(filter.SelectedLocation, StringComparison.OrdinalIgnoreCase) &&
+                    !(item.Location?.Contains(filter.SelectedLocation, StringComparison.OrdinalIgnoreCase) ?? false) &&
                     !item.Remote)
                 {
                     continue;
@@ -74,8 +87,9 @@ public class ArbeitnowCollector : IJobCollector
 
             return results;
         }
-        catch
+        catch (Exception ex)
         {
+            _logger.LogError(ex, "Error collecting jobs from Arbeitnow");
             return Array.Empty<RawJobDto>();
         }
     }
