@@ -85,6 +85,24 @@ public class DbInitializer
             );
         ");
 
+        // Create UkSponsors table and indexes
+        connection.Execute(@"
+            CREATE TABLE IF NOT EXISTS UkSponsors (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                OrganisationName TEXT NOT NULL,
+                NormalizedName TEXT NOT NULL,
+                TownCity TEXT,
+                County TEXT,
+                TypeRating TEXT,
+                Route TEXT,
+                LastUpdatedUtc TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS IX_UkSponsors_NormalizedName ON UkSponsors(NormalizedName);
+            CREATE INDEX IF NOT EXISTS IX_UkSponsors_TownCity ON UkSponsors(TownCity);
+            CREATE INDEX IF NOT EXISTS IX_UkSponsors_Route ON UkSponsors(Route);
+        ");
+
         // Seed default profile if none exists
         var profileCount = connection.ExecuteScalar<int>("SELECT COUNT(1) FROM Profiles;");
         if (profileCount == 0)

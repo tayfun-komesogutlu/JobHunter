@@ -1,0 +1,208 @@
+@page "/uk-sponsors"
+@inject IUkSponsorRepository SponsorRepository
+@inject UkSponsorSyncService SponsorSyncService
+@inject ISnackbar Snackbar
+@using JobHunter.Domain.Entities
+@using JobHunter.Infrastructure.Services
+
+<PageTitle>JobHunter - UK Visa Sponsors</PageTitle>
+
+<div class="d-flex justify-space-between align-center mb-4 flex-wrap gap-3">
+    <div>
+        <MudText Typo="Typo.h4" Class="font-weight-bold">UK Licensed Visa Sponsors</MudText>
+        <MudText Typo="Typo.subtitle1" Color="Color.Secondary">
+            Official register of licensed worker and temporary worker visa sponsors in the United Kingdom.
+        </MudText>
+    </div>
+    <div class="d-flex align-center gap-3">
+        <MudPaper Elevation="1" Class="px-4 py-2 d-flex flex-column align-center">
+            <MudText Typo="Typo.caption" Color="Color.Secondary">Total Sponsors</MudText>
+            <MudText Typo="Typo.h6" Class="font-weight-bold">@_totalCount.ToString("N0")</MudText>
+        </MudPaper>
+        <MudPaper Elevation="1" Class="px-4 py-2 d-flex flex-column align-center">
+            <MudText Typo="Typo.caption" Color="Color.Secondary">Last Synced</MudText>
+            <MudText Typo="Typo.subtitle2" Class="font-weight-bold">@FormatLastSync(_lastSyncTime)</MudText>
+        </MudPaper>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" StartIcon="@Icons.Material.Filled.Sync" OnClick="SyncSponsors" Disabled="_isSyncing">
+            @if (_isSyncing)
+            {
+                <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true" />
+                <MudText Class="ms-2">Syncing from GOV.UK...</MudText>
+            }
+            else
+            {
+                <MudText>Sync from GOV.UK</MudText>
+            }
+        </MudButton>
+    </div>
+</div>
+
+<!-- Search & Filters Card -->
+<MudCard Elevation="2" Class="pa-4 mb-4">
+    <MudGrid>
+        <MudItem xs="12" md="4">
+            <MudTextField @bind-Value="_searchQuery" Label="Search by Company Name" Variant="Variant.Outlined" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Clearable="true" Immediate="false" OnKeyUp="OnSearchKeyUp" />
+        </MudItem>
+        <MudItem xs="12" md="3">
+            <MudSelect T="string" Label="City" @bind-Value="_selectedCity" Variant="Variant.Outlined" Clearable="true" AnchorOrigin="Origin.BottomCenter">
+                <MudSelectItem Value="@((string?)null)">All Cities</MudSelectItem>
+                @foreach (var city in _cities)
+                {
+                    <MudSelectItem Value="@((string?)city)">@city</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="3">
+            <MudSelect T="string" Label="Visa Route" @bind-Value="_selectedRoute" Variant="Variant.Outlined" Clearable="true" AnchorOrigin="Origin.BottomCenter">
+                <MudSelectItem Value="@((string?)null)">All Routes</MudSelectItem>
+                @foreach (var route in _routes)
+                {
+                    <MudSelectItem Value="@((string?)route)">@route</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="2" Class="d-flex align-center gap-2">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" OnClick="Search" StartIcon="@Icons.Material.Filled.FilterList">Filter</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Default" FullWidth="true" OnClick="ClearFilters">Clear</MudButton>
+        </MudItem>
+    </MudGrid>
+</MudCard>
+
+<!-- Sponsors Table -->
+<MudTable ServerData="LoadSponsors" @ref="_table" Elevation="2" Dense="true" Hover="true" Bordered="true" Striped="true">
+    <HeaderContent>
+        <MudTh>Organisation Name</MudTh>
+        <MudTh>City</MudTh>
+        <MudTh>County</MudTh>
+        <MudTh>Type & Rating</MudTh>
+        <MudTh>Route</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="Organisation Name">
+            <div class="font-weight-bold">@context.OrganisationName</div>
+            @if (!string.IsNullOrEmpty(context.NormalizedName))
+            {
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Normalized: @context.NormalizedName</MudText>
+            }
+        </MudTd>
+        <MudTd DataLabel="City">@context.TownCity</MudTd>
+        <MudTd DataLabel="County">@context.County</MudTd>
+        <MudTd DataLabel="Type & Rating">
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Info">@context.TypeRating</MudChip>
+        </MudTd>
+        <MudTd DataLabel="Route">
+            <MudChip T="string" Size="Size.Small" Color="Color.Success">@context.Route</MudChip>
+        </MudTd>
+    </RowTemplate>
+    <PagerContent>
+        <MudTablePager RowsPerPageString="Rows per page:" />
+    </PagerContent>
+</MudTable>
+
+@code {
+    private MudTable<UkSponsor> _table = default!;
+    private string? _searchQuery;
+    private string? _selectedCity;
+    private string? _selectedRoute;
+    private int _totalCount;
+    private string? _lastSyncTime;
+    private bool _isSyncing;
+
+    private IEnumerable<string> _cities = Enumerable.Empty<string>();
+    private IEnumerable<string> _routes = Enumerable.Empty<string>();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadSummaryStatsAsync();
+        await LoadDropdownFiltersAsync();
+    }
+
+    private async Task LoadSummaryStatsAsync()
+    {
+        _totalCount = await SponsorRepository.GetTotalCountAsync();
+        _lastSyncTime = await SponsorRepository.GetLastSyncTimeAsync();
+    }
+
+    private async Task LoadDropdownFiltersAsync()
+    {
+        _cities = await SponsorRepository.GetDistinctCitiesAsync();
+        _routes = await SponsorRepository.GetDistinctRoutesAsync();
+    }
+
+    private async Task<TableData<UkSponsor>> LoadSponsors(TableState state, CancellationToken ct)
+    {
+        var (items, totalCount) = await SponsorRepository.GetPagedAsync(
+            _searchQuery,
+            _selectedCity,
+            _selectedRoute,
+            state.Page + 1,
+            state.PageSize,
+            ct
+        );
+
+        _totalCount = totalCount;
+        return new TableData<UkSponsor> { TotalItems = totalCount, Items = items };
+    }
+
+    private async Task Search()
+    {
+        await _table.ReloadServerData();
+    }
+
+    private async Task OnSearchKeyUp(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await Search();
+        }
+    }
+
+    private async Task ClearFilters()
+    {
+        _searchQuery = null;
+        _selectedCity = null;
+        _selectedRoute = null;
+        await _table.ReloadServerData();
+    }
+
+    private async Task SyncSponsors()
+    {
+        _isSyncing = true;
+        StateHasChanged();
+
+        try
+        {
+            var (success, addedCount, totalCount, message) = await SponsorSyncService.SyncFromGovUkAsync();
+            if (success)
+            {
+                Snackbar.Add(message, Severity.Success);
+                await LoadSummaryStatsAsync();
+                await LoadDropdownFiltersAsync();
+                await _table.ReloadServerData();
+            }
+            else
+            {
+                Snackbar.Add(message, Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Sync error: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isSyncing = false;
+            StateHasChanged();
+        }
+    }
+
+    private string FormatLastSync(string? utcTime)
+    {
+        if (string.IsNullOrEmpty(utcTime)) return "Never";
+        if (DateTime.TryParse(utcTime, out var dt))
+        {
+            return dt.ToLocalTime().ToString("g");
+        }
+        return utcTime;
+    }
+}

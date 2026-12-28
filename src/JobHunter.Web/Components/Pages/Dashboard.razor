@@ -1,6 +1,7 @@
 @page "/"
 @inject IProfileRepository ProfileRepository
 @inject IJobRepository JobRepository
+@inject IUkSponsorRepository SponsorRepository
 @inject JobDiscoveryService JobDiscoveryService
 @inject ILikedinPostParserService LinkedinPostParserService
 @inject IJobMatcher JobMatcher
@@ -41,7 +42,7 @@
                     <MudSelectItem Value="WorkModel.Hybrid">Hybrid</MudSelectItem>
                     <MudSelectItem Value="WorkModel.OnSite">On-Site</MudSelectItem>
                     <MudSelectItem Value="WorkModel.B2BContract">B2B Contract</MudSelectItem>
-                    <MudSelectItem Value="WorkModel.Relocation">Relocation</MudSelectItem>
+                    <MudSelectItem Value="WorkModel.Relocation">Visa Sponsorship</MudSelectItem>
                 </MudSelect>
             </MudItem>
             <MudItem xs="12" md="2">
@@ -163,9 +164,13 @@
                                 <MudChip T="string" Color="@GetStatusColor(job.Status)" Size="Size.Small">@job.Status</MudChip>
                             </div>
                             <MudText Typo="Typo.subtitle1" Color="Color.Secondary" Class="mb-1">@job.Company - @job.Location</MudText>
-                            <div class="d-flex align-center mb-3">
-                                <MudChip T="string" Variant="Variant.Outlined" Size="Size.Small" Class="mr-2">@job.WorkModel</MudChip>
+                            <div class="d-flex align-center mb-3 flex-wrap gap-2">
+                                <MudChip T="string" Variant="Variant.Outlined" Size="Size.Small">@job.WorkModel</MudChip>
                                 <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">Match: @job.MatchScore%</MudChip>
+                                @if (IsLicensedSponsor(job.Company))
+                                {
+                                    <MudChip T="string" Color="Color.Success" Size="Size.Small" Variant="Variant.Filled">UK Licensed Sponsor</MudChip>
+                                }
                             </div>
                             <MudText Typo="Typo.body2" Class="mb-2" title="@job.MatchReason" style="display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;"><strong>Reason:</strong> @job.MatchReason</MudText>
                         </MudCardContent>
@@ -202,9 +207,13 @@ else if (_selectedFilter == "Applied")
                                 <MudChip T="string" Color="Color.Success" Size="Size.Small">@job.Status</MudChip>
                             </div>
                             <MudText Typo="Typo.subtitle1" Color="Color.Secondary" Class="mb-1">@job.Company - @job.Location</MudText>
-                            <div class="d-flex align-center mb-3">
-                                <MudChip T="string" Variant="Variant.Outlined" Size="Size.Small" Class="mr-2">@job.WorkModel</MudChip>
+                            <div class="d-flex align-center mb-3 flex-wrap gap-2">
+                                <MudChip T="string" Variant="Variant.Outlined" Size="Size.Small">@job.WorkModel</MudChip>
                                 <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">Match: @job.MatchScore%</MudChip>
+                                @if (IsLicensedSponsor(job.Company))
+                                {
+                                    <MudChip T="string" Color="Color.Success" Size="Size.Small" Variant="Variant.Filled">UK Licensed Sponsor</MudChip>
+                                }
                             </div>
                             <MudText Typo="Typo.body2" Class="mb-2" title="@job.MatchReason" style="display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;"><strong>Reason:</strong> @job.MatchReason</MudText>
                         </MudCardContent>
@@ -238,9 +247,13 @@ else if (_selectedFilter == "Skipped")
                                 <MudChip T="string" Color="Color.Default" Size="Size.Small">@job.Status</MudChip>
                             </div>
                             <MudText Typo="Typo.subtitle1" Color="Color.Secondary" Class="mb-1">@job.Company - @job.Location</MudText>
-                            <div class="d-flex align-center mb-3">
-                                <MudChip T="string" Variant="Variant.Outlined" Size="Size.Small" Class="mr-2">@job.WorkModel</MudChip>
+                            <div class="d-flex align-center mb-3 flex-wrap gap-2">
+                                <MudChip T="string" Variant="Variant.Outlined" Size="Size.Small">@job.WorkModel</MudChip>
                                 <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">Match: @job.MatchScore%</MudChip>
+                                @if (IsLicensedSponsor(job.Company))
+                                {
+                                    <MudChip T="string" Color="Color.Success" Size="Size.Small" Variant="Variant.Filled">UK Licensed Sponsor</MudChip>
+                                }
                             </div>
                             <MudText Typo="Typo.body2" Class="mb-2" title="@job.MatchReason" style="display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;"><strong>Reason:</strong> @job.MatchReason</MudText>
                         </MudCardContent>
@@ -271,6 +284,7 @@ else if (_selectedFilter == "Skipped")
     private string _rawPostsText = string.Empty;
     private int _importMaxCount = 20;
     private bool _isImporting;
+    private HashSet<string> _sponsorSet = new(StringComparer.OrdinalIgnoreCase);
 
     protected override async Task OnInitializedAsync()
     {
@@ -279,7 +293,14 @@ else if (_selectedFilter == "Skipped")
         {
             _selectedProfileId = _profiles.First().Id;
         }
+        _sponsorSet = await SponsorRepository.GetNormalizedSponsorSetAsync();
         await LoadDbJobs();
+    }
+
+    private bool IsLicensedSponsor(string company)
+    {
+        if (string.IsNullOrWhiteSpace(company)) return false;
+        return _sponsorSet.Contains(UkSponsor.NormalizeCompanyName(company));
     }
 
     private async Task LoadDbJobs()

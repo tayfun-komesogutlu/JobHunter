@@ -27,13 +27,15 @@ dbInitializer.Initialize();
 builder.Services.AddScoped<IJobRepository>(_ => new JobRepository(connectionString));
 builder.Services.AddScoped<IProfileRepository>(_ => new ProfileRepository(connectionString));
 builder.Services.AddScoped<ISearchRunRepository>(_ => new SearchRunRepository(connectionString));
+builder.Services.AddScoped<IUkSponsorRepository>(_ => new UkSponsorRepository(connectionString));
 
-// Register HttpClient for Collectors
+// Register HttpClient for Collectors & Sync Service
 builder.Services.AddHttpClient<ArbeitnowCollector>();
 builder.Services.AddHttpClient<RemotiveCollector>();
 builder.Services.AddHttpClient<JobicyJobCollector>();
 builder.Services.AddHttpClient<RemoteOkJobCollector>();
 builder.Services.AddHttpClient<HimalayasJobCollector>();
+builder.Services.AddHttpClient<UkSponsorSyncService>();
 
 // Register AI Matcher & Options
 builder.Services.Configure<GeminiOptions>(options =>
