@@ -79,6 +79,24 @@ public class JobRepository : IJobRepository
         return rows.Select(r => r.ToEntity());
     }
 
+    public async Task<IEnumerable<Job>> GetByStatusAsync(JobStatus status, CancellationToken ct = default)
+    {
+        using var db = CreateConnection();
+        var rows = await db.QueryAsync<JobDbModel>(
+            "SELECT * FROM Jobs WHERE Status = @Status ORDER BY MatchScore DESC, CreatedAt DESC;",
+            new { Status = (int)status });
+        return rows.Select(r => r.ToEntity());
+    }
+
+    public async Task<IEnumerable<string>> GetHandledUrlsAsync(CancellationToken ct = default)
+    {
+        using var db = CreateConnection();
+        var urls = await db.QueryAsync<string>(
+            "SELECT ExternalUrl FROM Jobs WHERE Status = @Applied OR Status = @Skipped;",
+            new { Applied = (int)JobStatus.Applied, Skipped = (int)JobStatus.Skipped });
+        return urls;
+    }
+
     public async Task UpdateStatusAsync(int id, JobStatus status, CancellationToken ct = default)
     {
         using var db = CreateConnection();

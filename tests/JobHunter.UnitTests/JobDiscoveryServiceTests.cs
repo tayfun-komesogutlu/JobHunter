@@ -33,7 +33,7 @@ public class JobDiscoveryServiceTests
         factoryMock.Setup(f => f.GetCollectorsFor(It.IsAny<SearchFilterDto>())).Returns(new[] { collectorMock.Object });
 
         var jobRepoMock = new Mock<IJobRepository>();
-        jobRepoMock.Setup(r => r.ExistsByExternalUrlAsync("https://example.com/job1", It.IsAny<CancellationToken>())).ReturnsAsync(true); // Duplicate!
+        jobRepoMock.Setup(r => r.GetHandledUrlsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new[] { "https://example.com/job1" }); // Handled/Duplicate!
 
         var matcherMock = new Mock<IJobMatcher>();
         var searchRunRepoMock = new Mock<ISearchRunRepository>();
@@ -84,8 +84,7 @@ public class JobDiscoveryServiceTests
         factoryMock.Setup(f => f.GetCollectorsFor(It.IsAny<SearchFilterDto>())).Returns(new[] { failingCollectorMock.Object, workingCollectorMock.Object });
 
         var jobRepoMock = new Mock<IJobRepository>();
-        jobRepoMock.Setup(r => r.ExistsByExternalUrlAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(false);
-        jobRepoMock.Setup(r => r.ExistsByContentHashAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        jobRepoMock.Setup(r => r.GetHandledUrlsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new List<string>());
 
         var matcherMock = new Mock<IJobMatcher>();
         matcherMock.Setup(m => m.MatchAsync(It.IsAny<string>(), It.IsAny<RawJobDto>(), It.IsAny<SearchFilterDto>(), It.IsAny<CancellationToken>()))
@@ -109,6 +108,6 @@ public class JobDiscoveryServiceTests
 
         // Assert
         count.Should().Be(1);
-        jobRepoMock.Verify(r => r.AddAsync(It.IsAny<Job>(), It.IsAny<CancellationToken>()), Times.Once);
+        jobRepoMock.Verify(r => r.AddAsync(It.IsAny<Job>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }

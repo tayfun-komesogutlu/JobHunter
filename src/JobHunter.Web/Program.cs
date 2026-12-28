@@ -45,6 +45,7 @@ builder.Services.AddHttpClient<ICvAnalyzerService, GeminiCvAnalyzerService>();
 
 // Register PDF Parser Service
 builder.Services.AddTransient<IPdfParserService, PdfParserService>();
+builder.Services.AddHttpClient<ILikedinPostParserService, LinkedinPostParserService>();
 
 // Register Collectors
 builder.Services.AddScoped<IJobCollector, ArbeitnowCollector>();

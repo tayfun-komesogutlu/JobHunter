@@ -10,5 +10,7 @@ public interface IJobRepository
     Task<int> AddAsync(Job job, CancellationToken ct = default);
     Task<Job?> GetByIdAsync(int id, CancellationToken ct = default);
     Task<IEnumerable<Job>> GetAllAsync(CancellationToken ct = default);
+    Task<IEnumerable<Job>> GetByStatusAsync(JobStatus status, CancellationToken ct = default);
+    Task<IEnumerable<string>> GetHandledUrlsAsync(CancellationToken ct = default);
     Task UpdateStatusAsync(int id, JobStatus status, CancellationToken ct = default);
 }

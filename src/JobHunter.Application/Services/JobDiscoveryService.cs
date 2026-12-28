@@ -35,6 +35,12 @@ public class JobDiscoveryService
 
     public async Task<int> DiscoverAndSaveJobsAsync(SearchFilterDto filter, CancellationToken ct = default)
     {
+        var jobs = await DiscoverJobsAsync(filter, ct);
+        return jobs.Count;
+    }
+
+    public async Task<List<Job>> DiscoverJobsAsync(SearchFilterDto filter, CancellationToken ct = default)
+    {
         var profile = await _profileRepository.GetByIdAsync(filter.ProfileId, ct);
         if (profile == null)
         {
@@ -46,10 +52,11 @@ public class JobDiscoveryService
         if (!collectors.Any())
         {
             _logger.LogWarning("No collectors found for the given filter.");
-            return 0;
+            return new List<Job>();
         }
 
-        int newJobsFound = 0;
+        var handledUrls = new HashSet<string>(await _jobRepository.GetHandledUrlsAsync(ct) ?? Enumerable.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+        var discoveredJobs = new List<Job>();
 
         foreach (var collector in collectors)
         {
@@ -71,15 +78,20 @@ public class JobDiscoveryService
                     continue;
                 }
 
-                // Check duplicate by ExternalUrl
-                if (!string.IsNullOrWhiteSpace(rawJob.ExternalUrl) && await _jobRepository.ExistsByExternalUrlAsync(rawJob.ExternalUrl, ct))
+                // Check if already handled (Applied or Skipped)
+                if (handledUrls.Contains(rawJob.ExternalUrl))
                 {
                     continue;
                 }
 
-                // Check duplicate by ContentHash
+                // Check duplicate within current discovery run
+                if (discoveredJobs.Any(j => j.ExternalUrl.Equals(rawJob.ExternalUrl, StringComparison.OrdinalIgnoreCase)))
+                {
+                    continue;
+                }
+
                 var contentHash = ContentHash.Generate(rawJob.Company, rawJob.Title);
-                if (await _jobRepository.ExistsByContentHashAsync(contentHash, ct))
+                if (discoveredJobs.Any(j => j.ContentHash == contentHash))
                 {
                     continue;
                 }
@@ -113,20 +125,22 @@ public class JobDiscoveryService
                     UpdatedAt = DateTime.UtcNow
                 };
 
-                await _jobRepository.AddAsync(job, ct);
-                newJobsFound++;
+                discoveredJobs.Add(job);
 
-                if (newJobsFound >= filter.RequestedCount)
+                if (discoveredJobs.Count >= filter.RequestedCount)
                 {
                     break;
                 }
             }
 
-            if (newJobsFound >= filter.RequestedCount)
+            if (discoveredJobs.Count >= filter.RequestedCount)
             {
                 break;
             }
         }
+
+        // Sort by MatchScore descending
+        var sortedJobs = discoveredJobs.OrderByDescending(j => j.MatchScore).ToList();
 
         // Save SearchRun
         var searchRun = new SearchRun
@@ -135,13 +149,13 @@ public class JobDiscoveryService
             SelectedLocation = filter.SelectedLocation,
             WorkModelsJson = JsonSerializer.Serialize(filter.WorkModels),
             RequestedCount = filter.RequestedCount,
-            NewJobsFound = newJobsFound,
+            NewJobsFound = sortedJobs.Count,
             RunAt = DateTime.UtcNow
         };
 
         await _searchRunRepository.AddAsync(searchRun, ct);
 
-        _logger.LogInformation("Job discovery completed. Found {Count} new jobs.", newJobsFound);
-        return newJobsFound;
+        _logger.LogInformation("Job discovery completed. Found {Count} active jobs.", sortedJobs.Count);
+        return sortedJobs;
     }
 }
