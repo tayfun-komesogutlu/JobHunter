@@ -1,12 +1,15 @@
 ﻿# JobHunter
 
-JobHunter is a personal, AI-powered job hunting and CV matching dashboard built with **.NET 8**, **Blazor (MudBlazor)**, **SQLite**, **Dapper**, and **Google Gemini AI**.
+JobHunter is an open-source, industry-agnostic, AI-powered job hunting and CV matching dashboard built with **.NET 8**, **Blazor (MudBlazor)**, **SQLite**, **Dapper**, and **Google Gemini AI**.
 
-It parses your PDF CV locally, aggregates remote and regional job listings from public APIs, helps you import LinkedIn posts without scraping, and scores every opportunity against your profile.
+It parses your PDF CV locally, aggregates remote and regional job listings from public APIs, helps you import LinkedIn posts without scraping, checks UK Visa Sponsor eligibility, and scores every opportunity against your profile.
 
 ## Features
+- **Industry-Agnostic Search:** Works for any profession or sector. Dynamically builds clean, short-keyword search queries directly from your profile's search terms with zero hardcoded role assumptions.
 - **Local PDF CV Parsing:** Extracts skills and experience from your PDF resume using `PdfPig`.
 - **Automated Job Collectors:** Routes searches automatically based on selected location across Remotive, Jobicy, RemoteOK, Himalayas, and Arbeitnow.
+- **Smart Fresh Results & Status Tracking:** Unhandled search results stay in memory so your feed always stays fresh. Only **Applied** and **Skipped** listings are persisted to SQLite, automatically filtering out previously handled jobs on future searches. Switch effortlessly between **Search Results**, **Applied**, and **Skipped** views.
+- **UK Licensed Visa Sponsors:** Includes a dedicated **UK Visa Sponsors** page backed by SQLite with server-side paging, company/city/route filtering, and one-click sync from the official GOV.UK Register of Licensed Sponsors CSV. Matching job cards on the Dashboard automatically display a **`UK Licensed Sponsor`** badge.
 - **External Search Shortcuts:** Generates clean, short-keyword links for LinkedIn Jobs/Posts, Kariyer.net, Techcareer.net, and Indeed.
 - **LinkedIn Post Bulk Import:** Paste raw LinkedIn posts and let Gemini convert them into scored job cards (up to 20 cards per batch).
 - **Match Scoring:** Ranks opportunities by `MatchScore` descending with uniform cards.
